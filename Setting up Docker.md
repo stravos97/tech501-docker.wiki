@@ -371,6 +371,286 @@ docker run -d -p 80:80 custom-nginx:v1
 - Build context
 - Layer caching
 
+### Task 8: Docker Compose
+
+#### What is Docker Compose?
+Docker Compose is a tool for defining and running multi-container Docker applications. It uses a YAML file to configure your application's services, networks, and volumes, making it easy to manage complex applications with multiple interconnected containers.
+
+#### How Docker Compose Works
+
+```mermaid
+graph TB
+    subgraph "Docker Compose Workflow"
+        subgraph Config
+            YML[docker-compose.yml]
+            ENV[.env file]
+        end
+        
+        subgraph CLI
+            CMD[docker compose command]
+            PARSE[Parse Configuration]
+        end
+        
+        subgraph Orchestration
+            subgraph ServiceMgmt
+                CREATE[Create Services]
+                NET[Setup Networks]
+                VOL[Create Volumes]
+            end
+            
+            subgraph ResourceMgmt
+                IMG[Pull Images]
+                CONT[Start Containers]
+                DEP[Handle Dependencies]
+            end
+            
+            subgraph Discovery
+                DNS[Internal DNS]
+                COMM[Inter-container Communication]
+            end
+        end
+        
+        YML --> CMD
+        ENV --> CMD
+        CMD --> PARSE
+        PARSE --> CREATE
+        CREATE --> NET
+        CREATE --> VOL
+        CREATE --> IMG
+        IMG --> CONT
+        CONT --> DEP
+        NET --> DNS
+        DNS --> COMM
+        
+        classDef config fill:#e1f5fe
+        classDef cli fill:#f3e5f5
+        classDef orch fill:#f5f5f5
+        classDef svcmgmt fill:#e8f5e9
+        classDef resmgmt fill:#fff3e0
+        classDef discovery fill:#fce4ec
+        
+        class Config config
+        class CLI cli
+        class Orchestration orch
+        class ServiceMgmt svcmgmt
+        class ResourceMgmt resmgmt
+        class Discovery discovery
+    end
+```
+
+The diagram above illustrates the key components and workflow of Docker Compose:
+
+1. **Configuration Layer**
+   - `docker-compose.yml`: Defines services, networks, and volumes
+   - `.env file`: Contains environment variables for configuration
+
+2. **Docker Compose CLI**
+   - Processes commands like `up`, `down`, `build`
+   - Parses configuration files and validates syntax
+
+3. **Container Orchestration**
+   - **Service Management**:
+     - Creates services defined in compose file
+     - Sets up networking between services
+     - Manages persistent volumes
+   
+   - **Resource Management**:
+     - Pulls required Docker images
+     - Starts containers in correct order
+     - Handles service dependencies
+   
+   - **Service Discovery**:
+     - Provides internal DNS resolution
+     - Enables container communication
+     - Manages service names as hostnames
+
+The workflow shows how Docker Compose takes your configuration files, processes the commands, sets up the required infrastructure, manages container lifecycle, and enables communication between services.
+
+#### Why Use Docker Compose?
+1. **Simplified Configuration**: Define your entire application stack in a single file
+2. **Reproducible Environments**: Ensure consistent development, testing, and production environments
+3. **Single Command Management**: Start, stop, and rebuild services with one command
+4. **Automatic Container Networking**: Built-in service discovery between containers
+5. **Environment Variable Management**: Easy configuration across different environments
+6. **Volume Management**: Persistent data storage across container restarts
+
+#### Installation Requirements
+- Docker Engine (already installed if you have Docker Desktop)
+- Docker Compose CLI (included with Docker Desktop for Windows/Mac)
+- For Linux: Install separately using package manager
+
+#### Docker Compose File Structure
+```yaml
+version: '3'  # Specify compose file version
+
+services:     # Define your application services
+  app:        # First service (your application)
+    image: myapp:latest
+    ports:
+      - "3000:3000"
+    
+  database:   # Second service (database)
+    image: mongo:latest
+    volumes:
+      - db-data:/data/db
+
+volumes:      # Define named volumes
+  db-data:    # Persistent storage for database
+```
+
+#### Essential Commands
+
+1. **Start Application (Non-Detached Mode)**
+```bash
+docker compose up
+```
+- Runs in foreground
+- Shows real-time logs
+- Ctrl+C to stop
+
+2. **Start Application (Detached Mode)**
+```bash
+docker compose up -d
+```
+- Runs in background
+- Returns terminal control
+- Must manually stop services
+
+3. **Check Running Services**
+```bash
+docker compose ps
+```
+
+4. **View Real-Time Logs**
+```bash
+docker compose logs -f
+```
+
+5. **Stop Application**
+```bash
+docker compose down
+```
+
+6. **List Images**
+```bash
+docker compose images
+```
+
+**Key Differences: Detached vs Non-Detached Mode**
+- **Non-Detached**: 
+  - Immediate feedback
+  - Good for development/debugging
+  - Blocks terminal
+- **Detached**: 
+  - Runs in background
+  - Better for production
+  - Frees terminal for other tasks
+
+#### Practical Example: Multi-Container Application
+
+Let's examine a real-world example using a Node.js application with MongoDB:
+
+```yaml
+version: '3'
+
+services:
+  app:
+    image: node-website:latest
+    ports:
+      - "3000:3000"
+    networks:
+      - app-network
+    depends_on:
+      - db
+    environment:
+      - DB_HOST=mongodb://db:27017/posts
+
+  db:
+    image: mongo:latest
+    ports:
+      - "27017:27017"
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+```
+
+**Key Components Explained:**
+1. **Services**:
+   - `app`: Node.js application
+   - `db`: MongoDB database
+
+2. **Networks**:
+   - Creates isolated network
+   - Enables service discovery
+   - Containers can reference each other by service name
+
+3. **Dependencies**:
+   - `depends_on` ensures database starts first
+   - Prevents application errors on startup
+
+4. **Environment Variables**:
+   - Configure application settings
+   - Connect to database using service name
+
+#### Database Seeding Methods
+
+1. **Manual Seeding**:
+```bash
+docker compose exec app node seeds/seed.js
+```
+
+2. **Automated Seeding Methods**:
+
+a. **Using Entrypoint Script**:
+```bash
+#!/bin/sh
+# entrypoint.sh
+npm install
+node seeds/seed.js
+npm start
+```
+
+b. **Using Docker Compose Command**:
+```yaml
+services:
+  app:
+    command: sh -c "node seeds/seed.js && npm start"
+```
+
+c. **Using Separate Seeder Service**:
+```yaml
+services:
+  seeder:
+    image: node-website:latest
+    command: node seeds/seed.js
+    depends_on:
+      - db
+```
+
+#### Extension: Running on EC2
+
+1. **Setup EC2 Instance**:
+   - Install Docker
+   - Install Docker Compose
+   - Configure security groups (ports 3000, 27017)
+
+2. **Deploy Application**:
+   - Copy docker-compose.yml to instance
+   - Run `docker compose up -d`
+   - Access application via EC2 public IP
+
+**Key Learning Points:**
+- Multi-container orchestration
+- Service networking
+- Environment configuration
+- Data persistence
+- Container dependencies
+- Automated database seeding
+- Cloud deployment basics
+
 ## Common Terms and Concepts
 
 - **Image**: Blueprint for containers
